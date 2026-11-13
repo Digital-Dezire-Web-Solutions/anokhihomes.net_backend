@@ -4,15 +4,15 @@ const User = require("../models/User");
 const getTeamTree = async (userId) => {
   const user = await User.findById(userId)
     .select(
-      "name phone referralId position designation selfBusiness leftBusiness rightBusiness totalBusiness directIncomePercent level status wallet  leftChildren rightChildren",
+      "name phone referralId position designation selfBusiness leftBusiness rightBusiness totalBusiness directIncomePercent level status wallet  leftChildren rightChildren createdAt",
     )
     .populate(
       "leftChildren",
-      "name phone referralId position designation selfBusiness directIncomePercent level status wallet  leftChildren rightChildren",
+      "name phone referralId position designation selfBusiness directIncomePercent level status wallet  leftChildren rightChildren createdAt",
     )
     .populate(
       "rightChildren",
-      "name phone referralId position designation selfBusiness directIncomePercent level status wallet  leftChildren rightChildren",
+      "name phone referralId position designation selfBusiness directIncomePercent level status wallet  leftChildren rightChildren createdAt",
     )
     .populate({
       path: "referredBy",
