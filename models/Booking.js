@@ -24,6 +24,12 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
     },
+    agent: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+
+    // set only when the agent is changed while adding the booking
+    previousAgent: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    agentChangedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    agentChangedAt: Date,
 
     location: {
       type: mongoose.Schema.Types.ObjectId,

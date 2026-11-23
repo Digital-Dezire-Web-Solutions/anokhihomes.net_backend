@@ -12,6 +12,7 @@ const PlotHold = require("../models/PlotHold");
 const { notifyUser, notifyAdmins } = require("../utils/notify");
 const updateAgentRating = require("../utils/updateAgentRating");
 const getDownlineIds = require("../utils/getDownlineIds");
+const getUplineIds = require("../utils/getUpline");
 
 const PLC_MIN = 5;
 const PLC_MAX = 10;
@@ -59,6 +60,23 @@ const applyPlc = (booking, percent) => {
   booking.markModified("paymentSchedule");
 };
 
+// base agent + their upline + their downline
+const getAllowedAgentIds = async (baseId) => {
+  const [down, up] = await Promise.all([
+    getDownlineIds(baseId),
+    getUplineIds(baseId),
+  ]);
+  return [baseId, ...down, ...up].map(String);
+};
+
+// who is the "original" agent for this booking?
+const getBaseAgentId = async (user, sitevisitId) => {
+  if (user.role === "agent") return user._id;
+  if (!sitevisitId) return null;
+  const visit = await SiteVisit.findById(sitevisitId).select("agent");
+  return visit?.agent || null;
+};
+
 router.get("/", fetchuser, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
@@ -77,6 +95,7 @@ router.get("/", fetchuser, async (req, res) => {
     const bookings = await Booking.find(query)
       .populate("customer", "name phone")
       .populate("agent", "name phone")
+      .populate("previousAgent", "name referralId")
       .populate("location", "name")
       .populate("colony", "name category")
       .populate("notes.by", "name role");
@@ -107,6 +126,28 @@ router.get("/", fetchuser, async (req, res) => {
     res.status(500).send("Server Error");
   }
 });
+
+router.get("/agent-options", fetchuser, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    const baseId = await getBaseAgentId(user, req.query.sitevisitId);
+
+    if (!baseId) return res.json({ baseAgent: null, agents: [] });
+
+    const ids = await getAllowedAgentIds(baseId);
+    const agents = await User.find({
+      _id: { $in: ids },
+      role: "agent",
+      status: "active",
+    }).select("name phone referralId");
+
+    res.json({ baseAgent: String(baseId), agents });
+  } catch (error) {
+    console.log(error);
+    res.status(500).send("Server Error");
+  }
+});
+
 /* =========================
    ADD BOOKING
 ========================= */
@@ -268,13 +309,59 @@ router.post("/add", fetchuser, async (req, res) => {
     };
 
     // 🔥 ROLE LOGIC
-    if (user.role === "admin" || user.role === "staff") {
-      data.agent = req.body.agent;
-      data.status = "pending";
-    } else {
-      data.agent = user._id;
-      data.status = "approval";
+    const baseAgentId = await getBaseAgentId(user, sitevisitId);
+    const requestedAgent = req.body.agent;
+    let finalAgentId = baseAgentId || requestedAgent;
+
+    if (
+      baseAgentId &&
+      requestedAgent &&
+      String(requestedAgent) !== String(baseAgentId)
+    ) {
+      const allowed = await getAllowedAgentIds(baseAgentId);
+
+      if (!allowed.includes(String(requestedAgent))) {
+        return res.status(403).json({
+          message:
+            "Agent can only be changed to an upline or downline associate",
+        });
+      }
+
+      const [fromAgent, toAgent] = await Promise.all([
+        User.findById(baseAgentId).select("name referralId"),
+        User.findById(requestedAgent).select("name referralId role status"),
+      ]);
+
+      if (!toAgent || toAgent.role !== "agent" || toAgent.status !== "active") {
+        return res
+          .status(400)
+          .json({ message: "Selected agent is not active" });
+      }
+
+      const label = (u) =>
+        u ? `${u.name} (${u.referralId || "-"})` : "Unknown";
+
+      finalAgentId = requestedAgent;
+      data.previousAgent = baseAgentId;
+      data.agentChangedBy = user._id;
+      data.agentChangedAt = new Date();
+
+      // shows up in the booking notes and the timeline
+      data.notes = [
+        {
+          text: `Associate changed by ${user.name}: ${label(fromAgent)} → ${label(toAgent)}`,
+          by: user._id,
+        },
+      ];
     }
+
+    if (!finalAgentId) {
+      return res.status(400).json({ message: "Agent is required" });
+    }
+
+    data.agent = finalAgentId;
+    data.status = user.role === "agent" ? "approval" : "pending";
+
     // 🔥 CREATE BOOKING
     const booking = await Booking.create(data);
     const agent = await User.findById(booking.agent);
@@ -314,6 +401,17 @@ router.post("/add", fetchuser, async (req, res) => {
         sender: user._id,
         title: "Booking Created",
         message: "Your booking has been created successfully.",
+        type: "booking",
+        referenceId: booking._id,
+        referenceModel: "Booking",
+      });
+    }
+    if (booking.previousAgent) {
+      await notifyUser({
+        user: booking.previousAgent,
+        sender: user._id,
+        title: "Booking Reassigned",
+        message: "A booking you started was assigned to another associate.",
         type: "booking",
         referenceId: booking._id,
         referenceModel: "Booking",
