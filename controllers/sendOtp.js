@@ -1,44 +1,29 @@
+// controllers/sendOtp.js
+const crypto = require("crypto");
 const Otp = require("../models/Otp");
-const sendSMS = require("../utils/sendSMS");
-const sendWhatsapp = require("../utils/sendWhatsapp");
+const sendDltSms = require("../utils/sendDltSms");
+
+const hash = (o) => crypto.createHash("sha256").update(String(o)).digest("hex");
 
 exports.sendOtp = async (req, res) => {
-  try {
-    const { phone, type = "sms" } = req.body;
+  const phone = String(req.body.phone || "")
+    .replace(/\D/g, "")
+    .slice(-10);
+  if (phone.length !== 10)
+    return res.status(400).json({ msg: "Invalid phone" });
 
-    if (!phone) {
-      return res.status(400).json({
-        success: false,
-        message: "Phone number is required",
-      });
-    }
+  // 30s resend throttle
+  const last = await Otp.findOne({ phone }).sort({ createdAt: -1 });
+  if (last && Date.now() - last.createdAt < 30000)
+    return res
+      .status(429)
+      .json({ msg: "Please wait before requesting another OTP" });
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otp = crypto.randomInt(100000, 1000000);
+  await Otp.deleteMany({ phone });
+  await Otp.create({ phone, otpHash: hash(otp) });
 
-    await Otp.findOneAndDelete({ phone });
-
-    await Otp.create({
-      phone,
-      otp,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-    });
-
-    if (type === "whatsapp") {
-      await sendWhatsapp(phone, otp);
-    } else {
-      await sendSMS(phone, otp);
-    }
-
-    return res.json({
-      success: true,
-      message: `OTP sent via ${type}`,
-    });
-  } catch (err) {
-    console.error(err);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to send OTP",
-    });
-  }
+  const ok = await sendDltSms("AH_REGISTRATION_OTP", phone, [otp]);
+  if (!ok) return res.status(500).json({ msg: "Could not send OTP" });
+  res.json({ success: true, msg: "OTP sent" });
 };

@@ -18,10 +18,12 @@ const generateReceipt = require("../utils/generateReceipt");
 const { notifyUser, notifyAdmins } = require("../utils/notify");
 const { formatCurrency } = require("../utils/formatCurrency");
 const getDownlineIds = require("../utils/getDownlineIds");
+const { sendPaymentSms } = require("../utils/smsHelpers");
 
 // =========================
 // GET ALL PAYMENTS
 // =========================
+
 router.get("/", fetchuser, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
@@ -183,6 +185,7 @@ router.post("/add", fetchuser, async (req, res) => {
       }
 
       await bookingDoc.save();
+      await sendPaymentSms(bookingDoc, amount);
       if (!payment.mlmProcessed && bookingData.agent) {
         // await updateBusinessTree(bookingData.agent, payment.amount);
 
@@ -366,7 +369,7 @@ router.put("/action/:id", fetchuser, async (req, res) => {
 
       if (booking.amountPaid >= booking.finalAmount) {
         booking.status = "confirmed";
-        await distributeCashbackIncome(bookingData._id, bookingData.agent);
+        await distributeCashbackIncome(booking._id, booking.agent);
         await notifyAdmins({
           sender: booking.agent,
           title: "Booking Confirmed",
@@ -418,6 +421,7 @@ router.put("/action/:id", fetchuser, async (req, res) => {
       }
 
       await booking.save();
+      await sendPaymentSms(booking, payment.amount);
 
       if (!payment.mlmProcessed && booking.agent) {
         // await updateBusinessTree(booking.agent, payment.amount);

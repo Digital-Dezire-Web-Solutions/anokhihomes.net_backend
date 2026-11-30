@@ -2,6 +2,7 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { notifyAdmins } = require("../utils/notify");
+const Otp = require("../models/Otp");
 
 /* =================================
    REGISTER
@@ -145,7 +146,24 @@ const register = async (req, res) => {
         });
       }
     }
+
+    if (role === "agent") {
+      const otpRec = await Otp.findOne({
+        phone: String(phone).slice(-10),
+        verified: true,
+      });
+      if (!otpRec)
+        return res
+          .status(400)
+          .json({ msg: "Please verify your phone number with OTP first" });
+    }
+
     await user.save();
+
+    if (role === "agent") {
+      await Otp.deleteMany({ phone: String(phone).slice(-10) });
+    }
+
     await notifyAdmins({
       sender: user._id,
       title: "New User Registration",
@@ -355,10 +373,7 @@ const login = async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET
-    );
+    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET);
 
     const finalUser = await User.findById(user._id)
       .select("-password")

@@ -6,6 +6,8 @@ const getSixMonthCycle = require("../utils/getSixMonthCycle");
 const PayoutSetting = require("../models/PayoutSetting");
 const distributeBestPerformanceIncome = require("./distributeBestPerformanceIncome");
 const { getNextInvoiceNo } = require("../utils/invoiceNumber");
+const sendDltSms = require("../utils/sendDltSms");
+const { short, rs } = require("../utils/smsHelpers");
 
 const REGULAR_TYPE_FIELD_MAP = {
   direct_income: "directIncome",
@@ -29,7 +31,7 @@ const isSixMonthPayoutDate = (date) => {
 };
 
 // const generatePayouts = async (referenceDate = new Date()) => {
-  const generatePayouts = async (
+const generatePayouts = async (
   referenceDate = new Date(),
   cycleOverride = null, // { cycleStart, cycleEnd } - optional, for manual/test runs
 ) => {
@@ -149,6 +151,12 @@ const isSixMonthPayoutDate = (date) => {
     agent.wallet += netAmount;
     await agent.save();
     results.push(payout);
+
+    sendDltSms("AH_PAYOUT_GENERATED", agent.phone, [
+      short(agent.name),
+      rs(netAmount),
+      payout.invoiceNo,
+    ]);
   }
   return results;
 };

@@ -6,6 +6,7 @@ const fetchuser = require("../middleware/fetchUser");
 const Booking = require("../models/Booking");
 const Payment = require("../models/Payment");
 const OfferClaim = require("../models/OfferClaim");
+const notifyAgentsOfOffer = require("../utils/notifyOffer");
 
 const isAdminOrStaff = (role) => {
   return role === "admin" || role === "staff";
@@ -250,12 +251,12 @@ router.post("/add", fetchuser, async (req, res) => {
       });
     }
 
-    const offer = await Offer.create(req.body);
-    res.status(201).json({
-      success: true,
-      message: "Offer created successfully",
-      offer,
-    });
+    const offer = await Offer.create({ ...req.body, notifiedAt: null });
+    res
+      .status(201)
+      .json({ success: true, message: "Offer created successfully", offer });
+    if (offer.status === "active")
+      notifyAgentsOfOffer(offer._id, loggedUser._id);
   } catch (err) {
     console.log(err);
     res.status(500).send("Server Error");
@@ -285,15 +286,13 @@ router.put("/edit/:id", fetchuser, async (req, res) => {
       });
     }
 
+    delete req.body.notifiedAt;
     Object.assign(offer, req.body);
-
     await offer.save();
 
-    res.json({
-      success: true,
-      message: "Offer updated successfully",
-      offer,
-    });
+    res.json({ success: true, message: "Offer updated successfully", offer });
+    if (offer.status === "active")
+      notifyAgentsOfOffer(offer._id, loggedUser._id);
   } catch (err) {
     console.log(err);
     res.status(500).send("Server Error");
@@ -379,11 +378,9 @@ router.put("/toggle/:id", fetchuser, async (req, res) => {
 
     await offer.save();
 
-    res.json({
-      success: true,
-      message: "Offer status updated",
-      offer,
-    });
+    res.json({ success: true, message: "Offer status updated", offer });
+    if (offer.status === "active")
+      notifyAgentsOfOffer(offer._id, loggedUser._id);
   } catch (err) {
     console.log(err);
     res.status(500).send("Server Error");

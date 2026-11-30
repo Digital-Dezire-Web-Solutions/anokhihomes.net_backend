@@ -17,12 +17,15 @@ const SiteVisit = require("../models/SiteVisit");
 const Booking = require("../models/Booking");
 const Colony = require("../models/Colony");
 const Payment = require("../models/Payment");
+const sendDltSms = require("../utils/sendDltSms");
 
 /* AUTH */
 router.post("/login", login);
 router.post("/register", register);
 
-router.post("/send-otp", sendOtp);
+const rateLimit = require("express-rate-limit");
+const otpLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 10 });
+router.post("/send-otp", otpLimiter, sendOtp);
 router.post("/verify-otp", verifyOtp);
 router.post("/create-user", fetchuser, async (req, res) => {
   try {
@@ -580,6 +583,7 @@ router.put("/approval/:id", fetchuser, async (req, res) => {
       user.role === "agent"
     ) {
       await distributeLevelIncome(user._id);
+      sendDltSms("AH_ASSOCIATE_APPROVED", user.phone, [user.referralId]);
     }
 
     res.json({
@@ -994,18 +998,51 @@ router.delete("/delete/:id", fetchuser, async (req, res) => {
   try {
     const loggedUser = await User.findById(req.user.id);
 
-    if (loggedUser.role !== "admin" && loggedUser.role !== "staff") {
+    if (!loggedUser || loggedUser.role !== "admin") {
       return res.status(403).json({
-        msg: "Only admin or staff can delete users",
+        msg: "Only admin can delete users",
       });
     }
 
-    await User.findByIdAndDelete(req.params.id);
+    const user = await User.findById(req.params.id);
 
-    res.json({
-      msg: "User deleted successfully",
-    });
+    if (!user) {
+      return res.status(404).json({ msg: "User not found" });
+    }
+
+    // only associates still waiting for approval
+    if (user.role !== "agent" || user.status !== "approval") {
+      return res.status(400).json({
+        msg: "Only associates pending approval can be deleted",
+      });
+    }
+
+    // never orphan a team
+    if (user.leftChildren?.length || user.rightChildren?.length) {
+      return res.status(400).json({
+        msg: "This associate already has team members and cannot be deleted",
+      });
+    }
+
+    // undo what create-user did to the parent (only if it was actually linked)
+    if (user.parent) {
+      await User.updateOne(
+        {
+          _id: user.parent,
+          $or: [{ leftChildren: user._id }, { rightChildren: user._id }],
+        },
+        {
+          $pull: { leftChildren: user._id, rightChildren: user._id },
+          $inc: { directTeam: -1, totalTeam: -1 },
+        },
+      );
+    }
+
+    await User.deleteOne({ _id: user._id });
+
+    res.json({ msg: "User deleted successfully" });
   } catch (error) {
+    console.log(error);
     res.status(500).send("Internal server error");
   }
 });

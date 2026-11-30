@@ -13,6 +13,8 @@ const { notifyUser, notifyAdmins } = require("../utils/notify");
 const updateAgentRating = require("../utils/updateAgentRating");
 const getDownlineIds = require("../utils/getDownlineIds");
 const getUplineIds = require("../utils/getUpline");
+const sendDltSms = require("../utils/sendDltSms");
+const { sendBookingApprovedSms } = require("../utils/smsHelpers");
 
 const PLC_MIN = 5;
 const PLC_MAX = 10;
@@ -510,6 +512,7 @@ router.post("/add", fetchuser, async (req, res) => {
         },
       },
     });
+    if (user.role !== "agent") await sendBookingApprovedSms(booking);
     res.json(booking);
   } catch (error) {
     console.log(error);
@@ -646,6 +649,8 @@ router.put("/action/:id", fetchuser, async (req, res) => {
       return res.status(404).json({ message: "Booking not found" });
     }
 
+    const wasAwaitingApproval = booking.status === "approval";
+
     const colonyData = await Colony.findById(booking.colony);
     const plotData = colonyData?.layout.plots.find(
       (p) => p._id.toString() === booking.plot.toString(),
@@ -703,7 +708,12 @@ router.put("/action/:id", fetchuser, async (req, res) => {
       await releasePlot(booking);
     }
 
+    // after booking.save():
     const approved = action === "approve";
+
+    if (approved && wasAwaitingApproval) {
+      await sendBookingApprovedSms(booking); // customer + associate
+    }
 
     await notifyUser({
       user: booking.agent,

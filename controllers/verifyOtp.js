@@ -1,38 +1,24 @@
+// controllers/verifyOtp.js
+const crypto = require("crypto");
 const Otp = require("../models/Otp");
+const hash = (o) => crypto.createHash("sha256").update(String(o)).digest("hex");
 
 exports.verifyOtp = async (req, res) => {
-        console.log("trsting working verify")
-  try {
-    const { phone, otp } = req.body;
+  const phone = String(req.body.phone || "")
+    .replace(/\D/g, "")
+    .slice(-10);
+  const rec = await Otp.findOne({ phone });
+  if (!rec)
+    return res.status(400).json({ msg: "OTP expired, request a new one" });
+  if (rec.attempts >= 5)
+    return res.status(429).json({ msg: "Too many attempts" });
 
-    const record = await Otp.findOne({
-      phone,
-      otp,
-    });
-
-    if (!record) {
-      return res.status(400).json({
-        message: "Invalid OTP",
-      });
-    }
-
-    if (record.expiresAt < new Date()) {
-      return res.status(400).json({
-        message: "OTP expired",
-      });
-    }
-
-    await Otp.deleteOne({
-      _id: record._id,
-    });
-
-    res.json({
-      success: true,
-      message: "OTP verified",
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: "Server Error",
-    });
+  if (rec.otpHash !== hash(req.body.otp)) {
+    rec.attempts += 1;
+    await rec.save();
+    return res.status(400).json({ msg: "Invalid OTP" });
   }
+  rec.verified = true;
+  await rec.save();
+  res.json({ success: true, msg: "OTP verified" });
 };

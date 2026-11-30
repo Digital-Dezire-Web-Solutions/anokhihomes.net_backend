@@ -76,6 +76,7 @@ const OfferSchema = new mongoose.Schema(
       enum: ["draft", "active", "inactive", "expired"],
       default: "draft",
     },
+    notifiedAt: { type: Date, default: null },
   },
   {
     timestamps: true,
