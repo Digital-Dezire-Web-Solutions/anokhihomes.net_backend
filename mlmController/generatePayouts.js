@@ -8,6 +8,7 @@ const distributeBestPerformanceIncome = require("./distributeBestPerformanceInco
 const { getNextInvoiceNo } = require("../utils/invoiceNumber");
 const sendDltSms = require("../utils/sendDltSms");
 const { short, rs } = require("../utils/smsHelpers");
+const SMS_MIN_GROSS = 1000; // payout SMS only when netAmount is above this
 
 const REGULAR_TYPE_FIELD_MAP = {
   direct_income: "directIncome",
@@ -152,11 +153,18 @@ const generatePayouts = async (
     await agent.save();
     results.push(payout);
 
-    sendDltSms("AH_PAYOUT_GENERATED", agent.phone, [
-      short(agent.name),
-      rs(netAmount),
-      payout.invoiceNo,
-    ]);
+    // sendDltSms("AH_PAYOUT_GENERATED", agent.phone, [
+    //   short(agent.name),
+    //   rs(netAmount),
+    //   payout.invoiceNo,
+    // ]);
+    if (netAmount > SMS_MIN_GROSS) {
+      sendDltSms("AH_PAYOUT_GENERATED", agent.phone, [
+        short(agent.name),
+        rs(netAmount),
+        payout.invoiceNo,
+      ]);
+    }
   }
   return results;
 };
