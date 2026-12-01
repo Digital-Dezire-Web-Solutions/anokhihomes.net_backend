@@ -65,4 +65,4 @@ const sendBookingApprovedSms = async (booking) => {
   }
 };
 
-module.exports = { sendPaymentSms, sendBookingApprovedSms, short, rs };
+module.exports = { sendPaymentSms, sendBookingApprovedSms, short, rs, getPlotLabel };

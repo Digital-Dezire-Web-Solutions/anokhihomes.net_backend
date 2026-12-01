@@ -22,11 +22,14 @@ const DUMMY = {
 //   AH_BOOKING_CANCELLATION_WARNING: ["Shabbeer", "Green Valley Plot 12", "01-10-2026"],
 // AH_AGREEMENT_PAYMENT_REMINDER: ["Shabbeer", "125000", "Green Valley Plot 12", "01-10-2026"],
 //   AH_FULL_PAYMENT_REGISTRY: ["Shabbeer", "Green Valley Plot 12"],
-  AH_ASSOCIATE_OFFER_NOTIFICATION: [
-    "Shabbeer",
-    "Offer title",
-    "01-10-2026 to 30-11-2026",
-  ],
+//   AH_ASSOCIATE_OFFER_NOTIFICATION: [
+//     "Shabbeer",
+//     "Offer title",
+//     "01-10-2026 to 30-11-2026",
+//   ],
+// AH_BOOKING_CAN_WARNING: ["Shabbeer", "Green Valley Plot 12", "01-10-2026"],
+//   AH_AGRE_PAYMENT_REMINDER: ["Shabbeer", "125000", "01-10-2026"],
+  AH_ASSOCIATE_BIRTHDAY: ["Shabbeer"],
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
