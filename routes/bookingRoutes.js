@@ -95,8 +95,9 @@ router.get("/", fetchuser, async (req, res) => {
     }
 
     const bookings = await Booking.find(query)
-      .populate("customer", "name phone")
-      .populate("agent", "name phone")
+      .populate("customer", "name phone referralId")
+      .populate("agent", "name phone referralId designation")
+      .populate("createdBy", "name")
       .populate("previousAgent", "name referralId")
       .populate("location", "name")
       .populate("colony", "name category")
