@@ -183,7 +183,7 @@ router.get("/:id", fetchuser, async (req, res) => {
       freshBreakdown.some((f) => {
         const cur = existing.find((c) => c.category === f.category);
         if (!cur) return true;
-        if (cur.status === "paid") return false; // never rewrite a paid bucket
+        if (cur.status === "paid" && cur.paidAt) return false; // only real payments are locked // never rewrite a paid bucket
         return (
           r2(cur.grossAmount) !== r2(f.grossAmount) ||
           r2(cur.netAmount) !== r2(f.netAmount) ||
@@ -194,7 +194,7 @@ router.get("/:id", fetchuser, async (req, res) => {
     if (needsSync) {
       const previouslyPaid = {};
       existing.forEach((c) => {
-        if (c.status === "paid") previouslyPaid[bucketOf(c.category)] = c;
+        if (c.status === "paid" && c.paidAt) previouslyPaid[bucketOf(c.category)] = c;
       });
 
       payout.categoryPayments = freshBreakdown.map((entry) => {

@@ -16,7 +16,7 @@ const getUplineIds = require("../utils/getUpline");
 const sendDltSms = require("../utils/sendDltSms");
 const { sendBookingApprovedSms } = require("../utils/smsHelpers");
 
-const PLC_MIN = 5;
+const PLC_MIN = 0;
 const PLC_MAX = 10;
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -660,7 +660,7 @@ router.put("/action/:id", fetchuser, async (req, res) => {
     if (action === "approve") {
       booking.status = "pending";
 
-      // PLC plot: admin selects 5-10% (required unless already set at booking time)
+      // PLC plot: admin selects 0-10% (required unless already set at booking time)
       if (plotData?.plc) {
         const alreadySet = Number(booking.plcPercent) > 0;
 
