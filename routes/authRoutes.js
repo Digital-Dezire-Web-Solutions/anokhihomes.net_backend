@@ -1473,6 +1473,15 @@ router.get("/user-report/:id", fetchuser, async (req, res) => {
     const { type } = req.query;
     let data = [];
 
+    const targetUser = await User.findById(targetId).select("role").lean();
+    if (!targetUser) {
+      return res.status(404).json({ msg: "User not found" });
+    }
+
+    // customers own records via "customer", associates via "agent"
+    const ownerFilter =
+      targetUser.role === "user" ? { customer: targetId } : { agent: targetId };
+
     const attachPlots = async (items, getColony, getPlotId, assign) => {
       const plotIds = new Set();
       const colonyIds = new Set();
@@ -1591,7 +1600,7 @@ router.get("/user-report/:id", fetchuser, async (req, res) => {
         .sort({ createdAt: -1 })
         .lean();
     } else if (type === "bookings") {
-      data = await Booking.find({ agent: targetId })
+      data = await Booking.find(ownerFilter)
         .populate("customer", "name phone")
         .populate("agent", "name phone")
         .populate("location", "name")
@@ -1607,7 +1616,7 @@ router.get("/user-report/:id", fetchuser, async (req, res) => {
         if (plot) b.plot = plot;
       });
     } else if (type === "payments") {
-      data = await Payment.find({ agent: targetId })
+      data = await Payment.find(ownerFilter)
         .populate("customer", "name phone")
         .populate("agent", "name phone")
         .populate({
