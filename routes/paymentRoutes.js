@@ -90,6 +90,166 @@ router.get("/", fetchuser, async (req, res) => {
 // =========================
 // ADD PAYMENT
 // =========================
+// router.post("/add", fetchuser, async (req, res) => {
+//   try {
+//     const user = await User.findById(req.user.id);
+
+//     const { booking, amount, paymentMode, paymentType, transactionId, remark } =
+//       req.body;
+
+//     const bookingData = await Booking.findById(booking);
+
+//     if (!bookingData) {
+//       return res.status(404).json({ message: "Booking not found" });
+//     }
+
+//     let data = {
+//       booking,
+//       customer: bookingData.customer,
+//       agent: bookingData.agent,
+//       amount,
+//       paymentMode,
+//       paymentType,
+//       transactionId,
+//       remark,
+//       paymentDate: new Date(),
+//       createdBy: user._id,
+//     };
+
+//     // 🔥 ROLE LOGIC
+//     if (user.role === "agent") {
+//       data.status = "pending"; // needs approval
+//     } else if (user.role === "admin" || user.role === "staff") {
+//       data.status = "approved"; // auto approved
+//       data.approvedBy = user._id;
+//     }
+
+//     data.receiptNo = await generateReceiptNo();
+//     const payment = await Payment.create(data);
+
+//     // ======================================================
+//     // ✅ 🔥 IF AUTO APPROVED → UPDATE BOOKING HERE
+//     // ======================================================
+//     if (data.status === "approved") {
+//       const bookingDoc = await Booking.findById(booking);
+
+//       // ✅ 1. UPDATE TOTAL PAID
+//       bookingDoc.amountPaid += Number(amount);
+
+//       // ✅ 2. HANDLE INSTALLMENT
+//       const schedule = bookingDoc.paymentSchedule[paymentType];
+
+//       if (schedule) {
+//         // 🔥 calculate total paid for this type
+//         const totalPaidForType = await Payment.aggregate([
+//           {
+//             $match: {
+//               booking: bookingDoc._id,
+//               paymentType,
+//               status: "approved",
+//             },
+//           },
+//           {
+//             $group: {
+//               _id: null,
+//               total: { $sum: "$amount" },
+//             },
+//           },
+//         ]);
+
+//         const paidAmount = totalPaidForType[0]?.total || 0;
+
+//         if (paidAmount >= schedule.amount) {
+//           schedule.paid = true;
+//           schedule.date = new Date();
+//         }
+//       }
+
+//       // ✅ 3. AUTO CONFIRM BOOKING
+//       if (bookingDoc.amountPaid >= bookingDoc.finalAmount) {
+//         bookingDoc.status = "confirmed";
+//         await distributeCashbackIncome(bookingData._id, bookingData.agent);
+//         const colony = await Colony.findById(bookingDoc.colony);
+
+//         if (colony) {
+//           const plot = colony.layout.plots.find(
+//             (p) => p._id.toString() === bookingDoc.plot.toString(),
+//           );
+
+//           if (plot) {
+//             plot.plotType = "SOLD";
+//           }
+
+//           await colony.save();
+//         }
+//       }
+
+//       await bookingDoc.save();
+//       await sendPaymentSms(bookingDoc, amount);
+//       if (!payment.mlmProcessed && bookingData.agent) {
+//         // await updateBusinessTree(bookingData.agent, payment.amount);
+
+//         // await distributeDirectIncome(
+//         //   bookingData.agent,
+//         //   payment.amount,
+//         //   payment._id,
+//         // );
+
+//         // await distributeDifferenceIncome(
+//         //   bookingData.agent,
+//         //   payment.amount,
+//         //   payment._id,
+//         // );
+
+//         // await distributeMatchingIncome(bookingData.agent);
+//         await updateBusinessTree(bookingData.agent, payment.amount);
+
+//         const directSegments =
+//           (await distributeDirectIncome(
+//             bookingData.agent,
+//             payment.amount,
+//             payment._id,
+//           )) || [];
+
+//         await distributeDifferenceIncome(
+//           bookingData.agent,
+//           payment.amount,
+//           payment._id,
+//           directSegments,
+//         );
+
+//         await distributeMatchingIncome(bookingData.agent);
+//         // await distributeRoyaltyIncome(bookingData._id, bookingData.agent);
+
+//         payment.mlmProcessed = true;
+//         await payment.save();
+//       }
+//     }
+//     await notifyAdmins({
+//       sender: user._id,
+//       title: "Payment Submitted",
+//       message: `₹${formatCurrency(amount)} payment submitted for booking.`,
+//       type: "payment",
+//       referenceId: payment._id,
+//       referenceModel: "Payment",
+//     });
+
+//     await notifyUser({
+//       user: booking.customer,
+//       sender: user._id,
+//       title: "Payment Submitted",
+//       message: `₹${formatCurrency(amount)} payment has been received and is awaiting approval.`,
+//       type: "payment",
+//       referenceId: payment._id,
+//       referenceModel: "Payment",
+//     });
+//     res.json(payment);
+//   } catch (error) {
+//     console.log(error);
+//     res.status(500).send("Server Error");
+//   }
+// });
+
 router.post("/add", fetchuser, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
@@ -103,128 +263,21 @@ router.post("/add", fetchuser, async (req, res) => {
       return res.status(404).json({ message: "Booking not found" });
     }
 
-    let data = {
+    const payment = await Payment.create({
       booking,
       customer: bookingData.customer,
       agent: bookingData.agent,
-      amount,
+      amount: Number(amount),
       paymentMode,
       paymentType,
       transactionId,
       remark,
       paymentDate: new Date(),
       createdBy: user._id,
-    };
+      status: "pending", // everyone, including admin
+      receiptNo: await generateReceiptNo(),
+    });
 
-    // 🔥 ROLE LOGIC
-    if (user.role === "agent") {
-      data.status = "pending"; // needs approval
-    } else if (user.role === "admin" || user.role === "staff") {
-      data.status = "approved"; // auto approved
-      data.approvedBy = user._id;
-    }
-
-    data.receiptNo = await generateReceiptNo();
-    const payment = await Payment.create(data);
-
-    // ======================================================
-    // ✅ 🔥 IF AUTO APPROVED → UPDATE BOOKING HERE
-    // ======================================================
-    if (data.status === "approved") {
-      const bookingDoc = await Booking.findById(booking);
-
-      // ✅ 1. UPDATE TOTAL PAID
-      bookingDoc.amountPaid += Number(amount);
-
-      // ✅ 2. HANDLE INSTALLMENT
-      const schedule = bookingDoc.paymentSchedule[paymentType];
-
-      if (schedule) {
-        // 🔥 calculate total paid for this type
-        const totalPaidForType = await Payment.aggregate([
-          {
-            $match: {
-              booking: bookingDoc._id,
-              paymentType,
-              status: "approved",
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              total: { $sum: "$amount" },
-            },
-          },
-        ]);
-
-        const paidAmount = totalPaidForType[0]?.total || 0;
-
-        if (paidAmount >= schedule.amount) {
-          schedule.paid = true;
-          schedule.date = new Date();
-        }
-      }
-
-      // ✅ 3. AUTO CONFIRM BOOKING
-      if (bookingDoc.amountPaid >= bookingDoc.finalAmount) {
-        bookingDoc.status = "confirmed";
-        await distributeCashbackIncome(bookingData._id, bookingData.agent);
-        const colony = await Colony.findById(bookingDoc.colony);
-
-        if (colony) {
-          const plot = colony.layout.plots.find(
-            (p) => p._id.toString() === bookingDoc.plot.toString(),
-          );
-
-          if (plot) {
-            plot.plotType = "SOLD";
-          }
-
-          await colony.save();
-        }
-      }
-
-      await bookingDoc.save();
-      await sendPaymentSms(bookingDoc, amount);
-      if (!payment.mlmProcessed && bookingData.agent) {
-        // await updateBusinessTree(bookingData.agent, payment.amount);
-
-        // await distributeDirectIncome(
-        //   bookingData.agent,
-        //   payment.amount,
-        //   payment._id,
-        // );
-
-        // await distributeDifferenceIncome(
-        //   bookingData.agent,
-        //   payment.amount,
-        //   payment._id,
-        // );
-
-        // await distributeMatchingIncome(bookingData.agent);
-        await updateBusinessTree(bookingData.agent, payment.amount);
-
-        const directSegments =
-          (await distributeDirectIncome(
-            bookingData.agent,
-            payment.amount,
-            payment._id,
-          )) || [];
-
-        await distributeDifferenceIncome(
-          bookingData.agent,
-          payment.amount,
-          payment._id,
-          directSegments,
-        );
-
-        await distributeMatchingIncome(bookingData.agent);
-        // await distributeRoyaltyIncome(bookingData._id, bookingData.agent);
-
-        payment.mlmProcessed = true;
-        await payment.save();
-      }
-    }
     await notifyAdmins({
       sender: user._id,
       title: "Payment Submitted",
@@ -235,7 +288,7 @@ router.post("/add", fetchuser, async (req, res) => {
     });
 
     await notifyUser({
-      user: booking.customer,
+      user: bookingData.customer, // was booking.customer, which is undefined
       sender: user._id,
       title: "Payment Submitted",
       message: `₹${formatCurrency(amount)} payment has been received and is awaiting approval.`,
@@ -243,6 +296,7 @@ router.post("/add", fetchuser, async (req, res) => {
       referenceId: payment._id,
       referenceModel: "Payment",
     });
+
     res.json(payment);
   } catch (error) {
     console.log(error);

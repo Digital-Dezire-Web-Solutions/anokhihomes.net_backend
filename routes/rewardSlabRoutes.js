@@ -252,6 +252,28 @@ router.get("/royalty-users", fetchuser, async (req, res) => {
     res.status(500).send("Server Error");
   }
 });
+
+router.get("/all-claims", fetchuser, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+
+    if (!user || !["admin", "staff"].includes(user.role)) {
+      return res.status(403).json({ message: "Access Denied" });
+    }
+
+    const claims = await UserReward.find()
+      .populate("user", "name phone referralId matchedBusiness")
+      .populate("reward")
+      .sort({ createdAt: -1 });
+
+    // skip rows whose user or reward was deleted
+    res.json(claims.filter((c) => c.user && c.reward));
+  } catch (error) {
+    console.log(error);
+    res.status(500).send("Server Error");
+  }
+});
+
 router.get("/:id", fetchuser, async (req, res) => {
   try {
     const reward = await Reward.findById(req.params.id);
